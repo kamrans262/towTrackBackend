@@ -1,0 +1,50 @@
+/* css/custom.css */
+:root {
+    /* --- Color Palette --- */
+    --primary-blue: #00bcd4;     /* The main light/cyan color */
+    --secondary-dark: #2c3e50;   /* A placeholder for dark text/background elements */
+    --text-dark: #212529;
+    --text-light: #f8f9fa;
+    --bg-light: #f0f8ff;         /* Very light blue/white background */
+
+    /* --- Typography --- */
+    --font-family-primary: 'Arial', sans-serif; /* Use your actual font from Figma */
+    --heading-weight: 700;
+    --body-weight: 400;
+
+    /* --- Spacing/Radius --- */
+    --border-radius-lg: 10px;
+    --input-padding: 12px 20px;
+}
+
+/* Base styles for the entire body */
+body {
+    font-family: var(--font-family-primary);
+    background-color: var(--bg-light);
+    color: var(--text-dark);
+}
+
+/* Customizing Bootstrap buttons to match the look */
+.btn-primary-custom {
+    background-color: var(--primary-blue) !important;
+    border-color: var(--primary-blue) !important;
+    color: white !important;
+    border-radius: var(--border-radius-lg);
+    padding: var(--input-padding);
+    font-weight: var(--heading-weight);
+    transition: background-color 0.3s;
+}
+
+.btn-primary-custom:hover {
+    background-color: #00a0b2 !important; /* Slightly darker hover */
+    border-color: #00a0b2 !important;
+}
+
+.btn-outline-custom {
+    background-color: transparent !important;
+    border: 2px solid var(--primary-blue) !important;
+    color: var(--primary-blue) !important;
+    border-radius: var(--border-radius-lg);
+    padding: var(--input-padding);
+    font-weight: var(--heading-weight);
+}
