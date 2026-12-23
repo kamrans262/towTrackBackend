@@ -22,7 +22,7 @@ class AuthController extends Controller
         try {
                 $validated = $request->validate([
                     'name'             => 'required|string|max:255',
-                    'email'            => 'nullable|email|unique:users,email',
+                    'email'            => 'required|email|unique:users,email',
                     'password'         => 'required|string|min:8',
                     'confirm_password' => 'required|same:password',
                 ]);
@@ -34,33 +34,48 @@ class AuthController extends Controller
                 ], 422);
             }
 
-        $user = User::create([
-            'name'     => $request->name ,
-            'email'    => $request->email,
-            'role'    => 'user',
-            'password' => Hash::make($request->password),
-        ]);
+        if (User::where('email', $validated['email'])->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => ['This email is already registered.'],
+            ], 422);
+        }
 
-        sendMail([
-            'view' => 'emails.welcome',
-            'to' => $request->email,
-            'subject' => 'Welcome to Our Platform!',
-            'data' => [
-                'email' => $request->email,
-                'name' => $request->name,
+        $code = (string) random_int(100000, 999999);
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => strtolower($validated['email'])],
+            [
+                'token' => 'signup|' . $code,
+                'created_at' => now(),
             ]
-        ]);
+        );
 
         try {
+            sendMail([
+                'view' => 'emails.otp',
+                'to' => $validated['email'],
+                'subject' => 'Verify your TowTrackWhiz account',
+                'data' => [
+                    'name' => $validated['name'],
+                    'code' => $code,
+                    'purpose' => 'create your account',
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('Signup OTP email failed', ['exception' => $e]);
+            return response()->json([
+                'status' => false,
+                'message' => 'Unable to send the verification code right now.',
+            ], 500);
+        }
+
         return response()->json([
-            'token' => $user->createToken('mobile')->plainTextToken,
-            'user'  => $user
-        ]);} catch (ValidationException $e) {
-                return response()->json([
-                    'status' => false,
-                    'errors'  => Arr::flatten($e->errors()), // ✅ sirf values array
-                ], 422);
-            }
+            'status' => true,
+            'otp_required' => true,
+            'email' => strtolower($validated['email']),
+            'message' => 'A verification code has been sent to your email.',
+        ]);
     }
 
     public function login(Request $request)
@@ -501,6 +516,208 @@ class AuthController extends Controller
                 'error' => $e->getMessage(),
             ], 401);
         }
+    }
+
+    public function sendResetCode(Request $request)
+    {
+        try {
+            $validated = $request->validate([
+                'email' => 'required|email',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => Arr::flatten($e->errors()),
+            ], 422);
+        }
+
+        $email = strtolower($validated['email']);
+        $user = User::where('email', $email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No account was found with this email address.',
+            ], 422);
+        }
+
+        $code = (string) random_int(100000, 999999);
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => 'reset|' . $code,
+                'created_at' => now(),
+            ]
+        );
+
+        try {
+            sendMail([
+                'view' => 'emails.otp',
+                'to' => $email,
+                'subject' => 'Your TowTrackWhiz password reset code',
+                'data' => [
+                    'name' => $user->name,
+                    'code' => $code,
+                    'purpose' => 'reset your password',
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('Password reset OTP email failed', ['exception' => $e]);
+            return response()->json([
+                'status' => false,
+                'message' => 'Unable to send the verification code right now.',
+            ], 500);
+        }
+
+        return response()->json([
+            'status' => true,
+            'email' => $email,
+            'message' => 'A verification code has been sent to your email.',
+        ]);
+    }
+
+    public function verifyCode(Request $request)
+    {
+        try {
+            $validated = $request->validate([
+                'email' => 'required|email',
+                'code' => 'required|digits:6',
+                'purpose' => 'required|in:signup,reset',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => Arr::flatten($e->errors()),
+            ], 422);
+        }
+
+        $email = strtolower($validated['email']);
+        $entry = DB::table('password_reset_tokens')->where('email', $email)->first();
+        $expectedToken = $validated['purpose'] . '|' . $validated['code'];
+
+        if (!$entry || $entry->token !== $expectedToken || Carbon::parse($entry->created_at)->lt(now()->subMinutes(10))) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The verification code is invalid or expired.',
+            ], 422);
+        }
+
+        if ($validated['purpose'] === 'reset') {
+            return response()->json([
+                'status' => true,
+                'email' => $email,
+                'message' => 'Code verified successfully.',
+            ]);
+        }
+
+        try {
+            $signup = $request->validate([
+                'name' => 'required|string|max:255',
+                'password' => 'required|string|min:8',
+                'confirm_password' => 'required|same:password',
+                'device_token' => 'nullable|string',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => Arr::flatten($e->errors()),
+            ], 422);
+        }
+
+        if (User::where('email', $email)->exists()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'This email is already registered.',
+            ], 422);
+        }
+
+        $user = User::create([
+            'name' => $signup['name'],
+            'email' => $email,
+            'role' => 'user',
+            'password' => Hash::make($signup['password']),
+            'email_verified_at' => now(),
+            'device_token' => $signup['device_token'] ?? null,
+        ]);
+
+        if (!empty($signup['device_token'])) {
+            UserDevice::updateOrCreate([
+                'user_id' => $user->id,
+                'device_token' => $signup['device_token'],
+            ]);
+        }
+
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
+
+        try {
+            sendMail([
+                'view' => 'emails.welcome',
+                'to' => $email,
+                'subject' => 'Welcome to TowTrackWhiz!',
+                'data' => [
+                    'email' => $email,
+                    'name' => $user->name,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            \Log::warning('Welcome email failed after signup', ['exception' => $e]);
+        }
+
+        return response()->json([
+            'status' => true,
+            'token' => $user->createToken('mobile')->plainTextToken,
+            'user' => $user,
+            'message' => 'Account created successfully.',
+        ]);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        try {
+            $validated = $request->validate([
+                'email' => 'required|email',
+                'code' => 'required|digits:6',
+                'password' => 'required|string|min:8',
+                'confirm_password' => 'required|same:password',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed',
+                'errors' => Arr::flatten($e->errors()),
+            ], 422);
+        }
+
+        $email = strtolower($validated['email']);
+        $entry = DB::table('password_reset_tokens')->where('email', $email)->first();
+        $expectedToken = 'reset|' . $validated['code'];
+
+        if (!$entry || $entry->token !== $expectedToken || Carbon::parse($entry->created_at)->lt(now()->subMinutes(10))) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The verification code is invalid or expired.',
+            ], 422);
+        }
+
+        $user = User::where('email', $email)->first();
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No account was found with this email address.',
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Password reset successfully. You can now sign in.',
+        ]);
     }
 
 }
