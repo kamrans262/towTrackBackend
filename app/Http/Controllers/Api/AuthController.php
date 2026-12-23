@@ -22,7 +22,7 @@ class AuthController extends Controller
         try {
                 $validated = $request->validate([
                     'name'             => 'required|string|max:255',
-                    'email'            => 'required|email|unique:users,email',
+                    'email'            => 'required|email',
                     'password'         => 'required|string|min:8',
                     'confirm_password' => 'required|same:password',
                 ]);
@@ -34,7 +34,10 @@ class AuthController extends Controller
                 ], 422);
             }
 
-        if (User::where('email', $validated['email'])->exists()) {
+        $email = strtolower($validated['email']);
+        $existingUser = User::where('email', $email)->first();
+
+        if ($existingUser && $existingUser->email_verified_at !== null) {
             return response()->json([
                 'status' => false,
                 'message' => 'Validation failed',
@@ -44,7 +47,7 @@ class AuthController extends Controller
 
         $code = (string) random_int(100000, 999999);
         DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => strtolower($validated['email'])],
+            ['email' => $email],
             [
                 'token' => 'signup|' . $code,
                 'created_at' => now(),
@@ -63,6 +66,7 @@ class AuthController extends Controller
                 ],
             ]);
         } catch (\Throwable $e) {
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
             \Log::error('Signup OTP email failed', ['exception' => $e]);
             return response()->json([
                 'status' => false,
@@ -73,7 +77,7 @@ class AuthController extends Controller
         return response()->json([
             'status' => true,
             'otp_required' => true,
-            'email' => strtolower($validated['email']),
+            'email' => $email,
             'message' => 'A verification code has been sent to your email.',
         ]);
     }
@@ -627,21 +631,31 @@ class AuthController extends Controller
             ], 422);
         }
 
-        if (User::where('email', $email)->exists()) {
+        $existingUser = User::where('email', $email)->first();
+        if ($existingUser && $existingUser->email_verified_at !== null) {
             return response()->json([
                 'status' => false,
                 'message' => 'This email is already registered.',
             ], 422);
         }
 
-        $user = User::create([
-            'name' => $signup['name'],
-            'email' => $email,
-            'role' => 'user',
-            'password' => Hash::make($signup['password']),
-            'email_verified_at' => now(),
-            'device_token' => $signup['device_token'] ?? null,
-        ]);
+        if ($existingUser) {
+            $existingUser->name = $signup['name'];
+            $existingUser->password = Hash::make($signup['password']);
+            $existingUser->email_verified_at = now();
+            $existingUser->device_token = $signup['device_token'] ?? null;
+            $existingUser->save();
+            $user = $existingUser;
+        } else {
+            $user = User::create([
+                'name' => $signup['name'],
+                'email' => $email,
+                'role' => 'user',
+                'password' => Hash::make($signup['password']),
+                'email_verified_at' => now(),
+                'device_token' => $signup['device_token'] ?? null,
+            ]);
+        }
 
         if (!empty($signup['device_token'])) {
             UserDevice::updateOrCreate([
