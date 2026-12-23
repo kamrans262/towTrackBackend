@@ -15,9 +15,12 @@ use App\Models\PayoutRequest;
 
 function sendMail($data)
 {
-    Mail::send($data['view'], ['data' => $data['data']], function ($message) use ($data) {
+    $fromAddress = $data['mail_from'] ?? config('mail.from.address');
+    $fromName = $data['project'] ?? config('mail.from.name', 'TowTrackWhiz');
+
+    Mail::send($data['view'], ['data' => $data['data']], function ($message) use ($data, $fromAddress, $fromName) {
         $message->to($data['to'], $data['data']['name'] ?? '')
-        ->from($data['mail_from'] ?? 'no-reply@whizzapp.com', $data['project'] ?? 'TowTrackWhizz')
+        ->from($fromAddress, $fromName)
           ->subject($data['subject']);
     });
 }
