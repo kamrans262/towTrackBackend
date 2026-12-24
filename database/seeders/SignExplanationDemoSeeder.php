@@ -1,10 +1,10 @@
 <?php
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use App\\Models\\SignExplanation;
-use App\\Models\\User;
-use Illuminate\\Database\\Seeder;
+use App\Models\SignExplanation;
+use App\Models\User;
+use Illuminate\Database\Seeder;
 use RuntimeException;
 
 class SignExplanationDemoSeeder extends Seeder
