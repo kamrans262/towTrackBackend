@@ -1,0 +1,95 @@
+{
+  "demo_only": true,
+  "warning": "Synthetic sample data for UI demonstrations only. Not real towing activity, public records, legal advice, state guidance, or a production scoring model.",
+  "towing_patterns": [
+    {
+      "demo_id": "demo-zone-high",
+      "city": "DEMO CITY",
+      "zone": "Sample ZIP 00001",
+      "intensity": "high",
+      "reports_last_90_days": 42,
+      "most_common_window": "Weekday evenings",
+      "boundary": [[29.7600, -95.3700], [29.7700, -95.3700], [29.7700, -95.3550], [29.7600, -95.3550]]
+    },
+    {
+      "demo_id": "demo-zone-medium",
+      "city": "DEMO CITY",
+      "zone": "Sample ZIP 00002",
+      "intensity": "medium",
+      "reports_last_90_days": 18,
+      "most_common_window": "Weekend afternoons",
+      "boundary": [[29.7500, -95.3700], [29.7600, -95.3700], [29.7600, -95.3550], [29.7500, -95.3550]]
+    },
+    {
+      "demo_id": "demo-zone-low",
+      "city": "DEMO CITY",
+      "zone": "Sample ZIP 00003",
+      "intensity": "low",
+      "reports_last_90_days": 4,
+      "most_common_window": "No clear pattern",
+      "boundary": [[29.7400, -95.3700], [29.7500, -95.3700], [29.7500, -95.3550], [29.7400, -95.3550]]
+    }
+  ],
+  "dispute_tow_cases": [
+    {
+      "demo_id": "sample-may-have-grounds",
+      "jurisdiction": "DEMO ONLY",
+      "tow_type": "private",
+      "answers": {
+        "sign_posted": "no",
+        "restriction_explained": "not_sure",
+        "charge_matches_posted_rate": "no",
+        "itemized_receipt": "no",
+        "evidence_available": "yes",
+        "contacted_operator": "no"
+      },
+      "sample_outcome": "may_have_grounds",
+      "sample_summary": "Demo display only: the answers flag sign and charge details to verify.",
+      "next_steps": [
+        "Keep receipts, notices, photos, and payment records.",
+        "Ask the operator for the tow reason and fee breakdown.",
+        "Check the official local review process and deadlines."
+      ]
+    },
+    {
+      "demo_id": "sample-unclear",
+      "jurisdiction": "DEMO ONLY",
+      "tow_type": "city",
+      "answers": {
+        "sign_posted": "not_sure",
+        "restriction_explained": "not_sure",
+        "charge_matches_posted_rate": "not_sure",
+        "itemized_receipt": "yes",
+        "evidence_available": "no",
+        "contacted_operator": "yes"
+      },
+      "sample_outcome": "unclear",
+      "sample_summary": "Demo display only: more records are needed before the details can be reviewed.",
+      "next_steps": [
+        "Request the tow record and itemized charges.",
+        "Gather photos, notices, and the location details.",
+        "Verify the official local process and deadlines."
+      ]
+    },
+    {
+      "demo_id": "sample-unlikely",
+      "jurisdiction": "DEMO ONLY",
+      "tow_type": "private",
+      "answers": {
+        "sign_posted": "yes",
+        "restriction_explained": "yes",
+        "charge_matches_posted_rate": "yes",
+        "itemized_receipt": "yes",
+        "evidence_available": "yes",
+        "contacted_operator": "yes"
+      },
+      "sample_outcome": "unlikely",
+      "sample_summary": "Demo display only: these sample answers show no obvious issue to review.",
+      "next_steps": [
+        "Keep all tow and payment records.",
+        "Ask the operator or city about any remaining questions.",
+        "Use official local sources to confirm rules and deadlines."
+      ]
+    }
+  ]
+}
