@@ -112,7 +112,7 @@ class ParkingSignExplainerController extends Controller
         ]);
 
         $limitKey = 'parking-check:' . auth()->id() . ':' . now()->toDateString();
-        if (RateLimiter::tooManyAttempts($limitKey, 10)) {
+        if (RateLimiter::tooManyAttempts($limitKey, max(1, (int) config('services.groq.parking_daily_limit', 10)))) {
             return response()->json([
                 'status' => false,
                 'message' => 'You have reached today’s parking scan limit. Please try again tomorrow.',
