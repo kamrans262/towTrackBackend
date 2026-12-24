@@ -14,6 +14,10 @@ return [
     |
     */
 
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
