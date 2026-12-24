@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 class ParkingSignExplainerController extends Controller
 {
@@ -146,16 +147,37 @@ class ParkingSignExplainerController extends Controller
 
         foreach ($validated['images'] as $image) {
             $bytes = file_get_contents($image->getRealPath());
-            if ($bytes === false) {
+            if ($bytes === false || !function_exists('imagecreatefromstring')) {
                 return response()->json([
                     'status' => false,
-                    'message' => 'A sign photo could not be processed. Please try again.',
+                    'message' => 'Secure photo processing is unavailable right now. Please try again later.',
+                ], 503);
+            }
+
+            // Re-encode in memory to remove EXIF location and other metadata before AI processing.
+            $decoded = @imagecreatefromstring($bytes);
+            if (!$decoded) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'A sign photo could not be processed. Please retake it and try again.',
                 ], 422);
             }
+            ob_start();
+            imagejpeg($decoded, null, 88);
+            $safeBytes = ob_get_clean();
+            imagedestroy($decoded);
+
+            if (!$safeBytes) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'A sign photo could not be secured for processing.',
+                ], 503);
+            }
+
             $content[] = [
                 'type' => 'image_url',
                 'image_url' => [
-                    'url' => 'data:' . $image->getMimeType() . ';base64,' . base64_encode($bytes),
+                    'url' => 'data:image/jpeg;base64,' . base64_encode($safeBytes),
                 ],
             ];
         }
