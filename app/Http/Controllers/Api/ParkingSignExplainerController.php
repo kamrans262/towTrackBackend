@@ -118,7 +118,7 @@ class ParkingSignExplainerController extends Controller
                 'message' => 'You have reached today’s parking scan limit. Please try again tomorrow.',
             ], 429);
         }
-        RateLimiter::hit($limitKey, now()->secondsUntilEndOfDay());
+        RateLimiter::hit($limitKey, now()->diffInSeconds(now()->endOfDay()));
 
         $apiKey = config('services.groq.api_key');
         if (!$apiKey) {
