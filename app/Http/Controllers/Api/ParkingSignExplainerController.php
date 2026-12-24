@@ -167,7 +167,7 @@ class ParkingSignExplainerController extends Controller
             $userText = $question ?? 'Please explain what this parking sign means in plain English.';
 
             if ($imageBase64) {
-                $model = 'meta-llama/llama-4-scout-17b-16e-instruct';
+                $model = 'qwen/qwen3.8-27b';
                 $userContent = [
                     [
                         'type' => 'text',
@@ -181,7 +181,7 @@ class ParkingSignExplainerController extends Controller
                     ],
                 ];
             } else {
-                $model       = 'llama-3.3-70b-versatile';
+                $model       = 'qwen/qwen3.8-27b';
                 $userContent = $userText;
             }
 
