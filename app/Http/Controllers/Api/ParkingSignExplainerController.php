@@ -95,6 +95,141 @@ class ParkingSignExplainerController extends Controller
     }
 
     /**
+     * Cautious parking check from one or more nearby sign photos.
+     * Photos are processed in memory and are not saved.
+     * POST /api/parking-signs/check
+     */
+    public function check(Request $request)
+    {
+        $validated = $request->validate([
+            'images' => 'required|array|min:1|max:3',
+            'images.*' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'city' => 'required|string|max:160',
+            'observed_at' => 'required|string|max:80',
+            'stay_minutes' => 'nullable|integer|min:1|max:10080',
+        ]);
+
+        $apiKey = config('services.groq.api_key');
+        if (!$apiKey) {
+            Log::error('Groq API key not configured');
+            return response()->json([
+                'status' => false,
+                'message' => 'Parking check is temporarily unavailable.',
+            ], 503);
+        }
+
+        $content = [[
+            'type' => 'text',
+            'text' => 'Evaluate parking safety using all the provided sign photos and context. '
+                . 'Context: city=' . $validated['city']
+                . '; local date/time=' . $validated['observed_at']
+                . '; planned stay minutes=' . ($validated['stay_minutes'] ?? 'not provided') . '. '
+                . 'Return ONLY valid JSON with keys verdict (likely_ok|likely_restricted|unclear), '
+                . 'right_now (plain language), valid_until (string or null), confidence (low|medium|high), '
+                . 'signs (array of objects with text, meaning, arrow; use null where unknown), '
+                . 'reason (brief). Never infer unreadable text. If signs conflict, are incomplete, '
+                . 'or the applicable rules cannot be determined, verdict must be unclear. '
+                . 'Only choose likely_ok if every visible applicable rule clearly permits parking '
+                . 'for the full planned stay. Treat uncertain cases as unclear.',
+        ]];
+
+        foreach ($validated['images'] as $image) {
+            $bytes = file_get_contents($image->getRealPath());
+            if ($bytes === false) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'A sign photo could not be processed. Please try again.',
+                ], 422);
+            }
+            $content[] = [
+                'type' => 'image_url',
+                'image_url' => [
+                    'url' => 'data:' . $image->getMimeType() . ';base64,' . base64_encode($bytes),
+                ],
+            ];
+        }
+
+        try {
+            $response = Http::withToken($apiKey)
+                ->timeout(60)
+                ->post('https://api.groq.com/openai/v1/chat/completions', [
+                    'model' => 'qwen/qwen3.8-27b',
+                    'messages' => [
+                        [
+                            'role' => 'system',
+                            'content' => 'You cautiously interpret parking signs. A wrong permission could cause a tow. '
+                                . 'Use only evidence visible in the photos and supplied time/location context. '
+                                . 'Never guess missing or blurry text. Return JSON only.',
+                        ],
+                        ['role' => 'user', 'content' => $content],
+                    ],
+                    'max_tokens' => 900,
+                    'temperature' => 0.1,
+                ]);
+
+            if (!$response->successful()) {
+                Log::error('Groq parking check failed: ' . $response->body());
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Could not check these signs right now. Please try again.',
+                ], 502);
+            }
+
+            $raw = trim((string) $response->json('choices.0.message.content', ''));
+            $raw = preg_replace('/^\x60{3}(?:json)?\s*|\s*\x60{3}$/i', '', $raw);
+            $result = json_decode($raw, true);
+
+            if (!is_array($result)) {
+                return response()->json([
+                    'status' => true,
+                    'data' => [
+                        'verdict' => 'unclear',
+                        'right_now' => 'I could not read and confirm all applicable rules. Please check every nearby sign or retake the photos.',
+                        'valid_until' => null,
+                        'confidence' => 'low',
+                        'signs' => [],
+                        'reason' => 'The sign analysis could not be confirmed.',
+                    ],
+                ]);
+            }
+
+            $allowed = ['likely_ok', 'likely_restricted', 'unclear'];
+            $verdict = in_array($result['verdict'] ?? null, $allowed, true)
+                ? $result['verdict']
+                : 'unclear';
+            $confidence = in_array($result['confidence'] ?? null, ['low', 'medium', 'high'], true)
+                ? $result['confidence']
+                : 'low';
+            if ($confidence !== 'high' && $verdict === 'likely_ok') {
+                $verdict = 'unclear';
+            }
+
+            return response()->json([
+                'status' => true,
+                'data' => [
+                    'verdict' => $verdict,
+                    'right_now' => is_string($result['right_now'] ?? null)
+                        ? $result['right_now']
+                        : 'Please check all nearby signs before parking.',
+                    'valid_until' => is_string($result['valid_until'] ?? null)
+                        ? $result['valid_until']
+                        : null,
+                    'confidence' => $confidence,
+                    'signs' => is_array($result['signs'] ?? null) ? $result['signs'] : [],
+                    'reason' => is_string($result['reason'] ?? null) ? $result['reason'] : '',
+                    'disclaimer' => 'TowTrackWhiz helps explain parking signs. It is not a legal guarantee. Always check all nearby signs, curb markings, and posted notices.',
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Parking sign check exception: ' . $e->getMessage());
+            return response()->json([
+                'status' => false,
+                'message' => 'Could not check these signs right now. Please try again.',
+            ], 502);
+        }
+    }
+
+    /**
      * Get user's explanation history
      * GET /api/parking-signs/history
      */
