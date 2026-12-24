@@ -24,5 +24,13 @@ class DatabaseSeeder extends Seeder
             PaymentMethodSeeder::class,
             LookupSeeder::class,
         ]);
+
+        if (filled(env('SIGN_EXPLANATION_DEMO_EMAIL'))) {
+            $this->call(SignExplanationDemoSeeder::class);
+        } else {
+            $this->command?->warn(
+                'Sign explanation demo data skipped. Set SIGN_EXPLANATION_DEMO_EMAIL to the email of the account used in the app.'
+            );
+        }
     }
 }
