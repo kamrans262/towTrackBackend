@@ -150,7 +150,7 @@ class ParkingSignExplainerController extends Controller
 
     private function getAIExplanation($question = null, $imageBase64 = null, $mimeType = 'image/jpeg')
     {
-        $apiKey = env('GROQ_API_KEY');
+        $apiKey = config('services.groq.api_key');
 
         if (!$apiKey) {
             Log::error('Groq API key not configured');
