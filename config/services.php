@@ -16,6 +16,7 @@ return [
 
     'groq' => [
         'api_key' => env('GROQ_API_KEY'),
+        'parking_daily_limit' => (int) env('PARKING_SIGN_DAILY_LIMIT', 10),
     ],
 
     'postmark' => [
