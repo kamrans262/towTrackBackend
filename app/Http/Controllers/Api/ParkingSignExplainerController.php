@@ -107,7 +107,17 @@ class ParkingSignExplainerController extends Controller
             'city' => 'required|string|max:160',
             'observed_at' => 'required|string|max:80',
             'stay_minutes' => 'nullable|integer|min:1|max:10080',
+            'question' => 'nullable|string|max:500',
         ]);
+
+        $limitKey = 'parking-check:' . auth()->id() . ':' . now()->toDateString();
+        if (RateLimiter::tooManyAttempts($limitKey, 10)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'You have reached today’s parking scan limit. Please try again tomorrow.',
+            ], 429);
+        }
+        RateLimiter::hit($limitKey, now()->secondsUntilEndOfDay());
 
         $apiKey = config('services.groq.api_key');
         if (!$apiKey) {
@@ -124,6 +134,7 @@ class ParkingSignExplainerController extends Controller
                 . 'Context: city=' . $validated['city']
                 . '; local date/time=' . $validated['observed_at']
                 . '; planned stay minutes=' . ($validated['stay_minutes'] ?? 'not provided') . '. '
+                . 'Follow-up question=' . ($validated['question'] ?? 'none') . '. '
                 . 'Return ONLY valid JSON with keys verdict (likely_ok|likely_restricted|unclear), '
                 . 'right_now (plain language), valid_until (string or null), confidence (low|medium|high), '
                 . 'signs (array of objects with text, meaning, arrow; use null where unknown), '
