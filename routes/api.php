@@ -94,6 +94,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Enhancement #3: AI Parking Sign Explainer
     Route::prefix('parking-signs')->group(function () {
         Route::post('/explain', [ParkingSignExplainerController::class, 'explain']);
+        Route::post('/check', [ParkingSignExplainerController::class, 'check']);
         Route::get('/history', [ParkingSignExplainerController::class, 'history']);
         Route::delete('/history/{id}', [ParkingSignExplainerController::class, 'deleteHistory']);
     });
