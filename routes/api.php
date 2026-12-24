@@ -27,6 +27,33 @@ Route::post('/location', [DashboardController::class, 'store']);
 
 Route::get('/lookups', [LookupController::class, 'index']);
 
+Route::get('/phase2/demo-data', function () {
+    if (!config('services.phase2_demo_data_enabled')) {
+        return response()->json([
+            'status' => false,
+            'message' => 'Demo data is disabled.',
+        ], 404);
+    }
+
+    $demoPath = base_path('phase2_demo_data.json');
+    $demoData = is_file($demoPath)
+        ? json_decode(file_get_contents($demoPath), true)
+        : null;
+
+    if (!is_array($demoData)) {
+        return response()->json([
+            'status' => false,
+            'message' => 'Demo data could not be loaded.',
+        ], 500);
+    }
+
+    return response()->json([
+        'status' => true,
+        'demo_only' => true,
+        'data' => $demoData,
+    ]);
+});
+
 // Enhancement #1: Towing Patterns (public access)
 Route::prefix('towing-patterns')->group(function () {
     Route::get('/', [TowingPatternController::class, 'index']);
