@@ -52,7 +52,13 @@ class AlertController extends Controller
 
         $path = null;
         if ($request->hasFile('image')) {
-            $path = uploadFile($request->file('image'),'reports/');
+            $path = uploadFile($request->file('image'), 'reports/');
+            if (!$path) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Could not upload the photo. Please try again or submit without a photo.',
+                ], 422);
+            }
         }
 
         // The mobile location picker already reverse-geocodes this spot.
