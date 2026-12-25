@@ -8,6 +8,7 @@ use Spatie\Permission\Models\Role;
 use App\Models\DeliveryTaskHistory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use App\Models\PayoutRequest;
 
 
@@ -52,15 +53,21 @@ function uploadToIonosBucket($file)
     try{
         $extension = $file->getClientOriginalExtension();
         $randomName = Str::random(20).time() . '.' . $extension;
-        Storage::disk('ionos')->put($randomName, file_get_contents($file), ['visibility' => 'public']);
+        $saved = Storage::disk('ionos')->put(
+            $randomName,
+            file_get_contents($file->getRealPath()),
+            ['visibility' => 'public']
+        );
+        if (!$saved) {
+            throw new \RuntimeException('Object storage reported an unsuccessful write.');
+        }
         $fileUrl = Storage::disk('ionos')->url($randomName);
 
         return $fileUrl ?: null;
-    }catch(\Exception $e){
-
+    } catch (\Throwable $e) {
+        \Log::error('Tow attachment upload failed', ['error' => $e->getMessage()]);
+        return null;
     }
-
-    return null;
 }
 
 
