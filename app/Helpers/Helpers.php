@@ -28,24 +28,31 @@ function sendMail($data)
 
 function uploadFile($file,$path = null)
 {
-
-    return uploadToIonosBucket($file);
-    // Define the destination path inside the 'public/uploads' directory
-    $d = $path ? 'uploads/'.$path : 'uploads';
-    $destinationPath = public_path($d);
-    // Generate a unique file name to prevent overwriting
-    $fileName = time() . '_' . $file->getClientOriginalName();
-
-    // Move the file to the public/uploads directory
-    $file->move($destinationPath, $fileName);
-
-    if($path)
-    {
-        return asset('uploads/'.$path.'/' . $fileName);
+    // Prefer object storage, but do not make report submission depend on it.
+    $remoteUrl = uploadToIonosBucket($file);
+    if ($remoteUrl) {
+        return $remoteUrl;
     }
 
-    // Return the public URL to the uploaded file
-    return asset('uploads/' . $fileName);
+    // Shared hosting can still serve the attachment if the bucket is unavailable.
+    try {
+        $relativeDirectory = 'uploads/' . trim((string) $path, '/');
+        $destinationPath = public_path($relativeDirectory);
+        if (!is_dir($destinationPath) &&
+            !mkdir($destinationPath, 0755, true) &&
+            !is_dir($destinationPath)) {
+            throw new \\RuntimeException('Could not create the local upload directory.');
+        }
+
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $fileName = Str::random(20) . '_' . time() . '.' . $extension;
+        $file->move($destinationPath, $fileName);
+
+        return asset($relativeDirectory . '/' . $fileName);
+    } catch (\\Throwable $e) {
+        \\Log::error('Local tow attachment upload failed', ['error' => $e->getMessage()]);
+        return null;
+    }
 }
 
 function uploadToIonosBucket($file)
