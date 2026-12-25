@@ -51,14 +51,12 @@ class AlertController extends Controller
 
 
         $path = null;
+        $photoUploadFailed = false;
         if ($request->hasFile('image')) {
             $path = uploadFile($request->file('image'), 'reports/');
-            if (!$path) {
-                return response()->json([
-                    'status' => false,
-                    'message' => 'Could not upload the photo. Please try again or submit without a photo.',
-                ], 422);
-            }
+            // The photo is optional. Keep the report even if both storage
+            // destinations fail, and tell the user the report saved without it.
+            $photoUploadFailed = !$path;
         }
 
         // The mobile location picker already reverse-geocodes this spot.
@@ -109,7 +107,9 @@ class AlertController extends Controller
 
         return response()->json([
             'status'  => true,
-            'message' => 'Tow report created successfully',
+            'message' => $photoUploadFailed
+                ? 'Tow report saved, but the photo could not be uploaded.'
+                : 'Tow report created successfully',
             'data'    => $report,
         ]);
     }
