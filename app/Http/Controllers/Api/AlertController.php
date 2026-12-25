@@ -22,11 +22,12 @@ class AlertController extends Controller
         try {
                 $validated =  $request->validate([
                     'date'         => 'required|date',
-                    'latitude'     => 'nullable|numeric',
-                    'longitude'    => 'nullable|numeric',
+                    'latitude'     => 'required|numeric|between:-90,90',
+                    'longitude'    => 'required|numeric|between:-180,180',
+                    'location'     => 'nullable|string|max:1024',
                     'alert_type'   => 'required|string',
                     'comments'     => 'nullable|string',
-                    'image'        => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
+                    'image'        => 'nullable|image|mimes:jpg,jpeg,png|max:5120',
                 ]);
             } catch (ValidationException $e) {
                 return response()->json([
@@ -43,11 +44,12 @@ class AlertController extends Controller
             $path = uploadFile($request->file('image'),'reports/');
         }
 
-        try{
-            $location = getAddressFromLatLng($request->latitude, $request->longitude);
-        }catch(\Exception $e)
-        {
-           $location = 'No Location';
+        // The mobile location picker already reverse-geocodes this spot.
+        // Avoid blocking each report on another outbound Maps HTTP request.
+        $location = trim((string) ($validated['location'] ?? ''));
+        if ($location === '' || str_starts_with($location, 'Current location') ||
+            str_starts_with($location, 'Tap on map')) {
+            $location = $request->latitude . ', ' . $request->longitude;
         }
 
         $report = Alert::create([
@@ -62,17 +64,30 @@ class AlertController extends Controller
             'image_path' => $path,
         ]);
 
-        $alertService->addReward($report->user, 0.10);
+        // These are best-effort side effects. A successful database insert must
+        // still return success if rewards or FCM are temporarily unavailable.
+        try {
+            $alertService->addReward($report->user, 0.10);
+        } catch (\Throwable $e) {
+            \Log::warning('Tow report reward failed', ['alert_id' => $report->id, 'error' => $e->getMessage()]);
+        }
 
-        $users = $alertService->getNearbyUsers($request->latitude, $request->longitude);
-        \Log::info('notification users list');
-        foreach ($users as $user) {
-            $u = @$user->user;
-            \Log::info([$u]);
-            if(@$u)
-            {
-                $this->notifyUser($u,"🚨 New Alert Nearby","An alert has been created within 1.6KM of your location. Please check the app for details.",$report);
+        try {
+            $users = $alertService->getNearbyUsers($request->latitude, $request->longitude);
+            foreach ($users as $nearbyUser) {
+                $user = $nearbyUser->user;
+                if ($user) {
+                    try {
+                        $this->notifyUser($user, '🚨 New Alert Nearby',
+                            'An alert has been created within 1.6KM of your location. Please check the app for details.',
+                            $report);
+                    } catch (\Throwable $e) {
+                        \Log::warning('Tow report notification failed', ['alert_id' => $report->id, 'error' => $e->getMessage()]);
+                    }
+                }
             }
+        } catch (\Throwable $e) {
+            \Log::warning('Tow report nearby user lookup failed', ['alert_id' => $report->id, 'error' => $e->getMessage()]);
         }
 
         return response()->json([
