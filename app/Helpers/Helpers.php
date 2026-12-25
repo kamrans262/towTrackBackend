@@ -41,7 +41,7 @@ function uploadFile($file,$path = null)
         if (!is_dir($destinationPath) &&
             !mkdir($destinationPath, 0755, true) &&
             !is_dir($destinationPath)) {
-            throw new \\RuntimeException('Could not create the local upload directory.');
+            throw new \RuntimeException('Could not create the local upload directory.');
         }
 
         $extension = $file->getClientOriginalExtension() ?: 'jpg';
@@ -49,8 +49,8 @@ function uploadFile($file,$path = null)
         $file->move($destinationPath, $fileName);
 
         return asset($relativeDirectory . '/' . $fileName);
-    } catch (\\Throwable $e) {
-        \\Log::error('Local tow attachment upload failed', ['error' => $e->getMessage()]);
+    } catch (\Throwable $e) {
+        \Log::error('Local tow attachment upload failed', ['error' => $e->getMessage()]);
         return null;
     }
 }
