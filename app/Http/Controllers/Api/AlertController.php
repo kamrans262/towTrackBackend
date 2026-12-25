@@ -19,13 +19,24 @@ class AlertController extends Controller
         set_time_limit(0); // unlimited execution time
         ini_set('max_execution_time', 0); // PHP level
 
+        // Older Flutter releases send Dart enum names (camelCase); normalize
+        // before validation to the snake_case values stored in MySQL.
+        $type = (string) $request->input('alert_type', '');
+        $normalizedType = match ($type) {
+            'towTruckSeen' => 'tow_truck_seen',
+            'carBeingTowed' => 'car_being_towed',
+            'signagePosted' => 'signage_posted',
+            default => $type,
+        };
+        $request->merge(['alert_type' => $normalizedType]);
+
         try {
                 $validated =  $request->validate([
                     'date'         => 'required|date',
                     'latitude'     => 'required|numeric|between:-90,90',
                     'longitude'    => 'required|numeric|between:-180,180',
                     'location'     => 'nullable|string|max:1024',
-                    'alert_type'   => 'required|string',
+                    'alert_type'   => 'required|in:tow_truck_seen,car_being_towed,signage_posted',
                     'comments'     => 'nullable|string',
                     'image'        => 'nullable|image|mimes:jpg,jpeg,png|max:5120',
                 ]);
