@@ -114,7 +114,7 @@ class ParkingSignExplainerController extends Controller
         ]);
 
         $limitKey = 'parking-check:' . auth()->id() . ':' . now()->toDateString();
-        if (RateLimiter::tooManyAttempts($limitKey, max(1, (int) config('services.groq.parking_daily_limit', 10)))) {
+        if (RateLimiter::tooManyAttempts($limitKey, max(1, (int) config('services.parking_signs.daily_limit', config('services.groq.parking_daily_limit', 10))))) {
             return response()->json([
                 'status' => false,
                 'message' => 'You have reached today’s parking scan limit. Please try again tomorrow.',
@@ -383,7 +383,6 @@ class ParkingSignExplainerController extends Controller
             ], 500, 0.7);
 
             if ($response->successful()) {
-                $data = $response->json();
                 return $this->parkingAiResponseText($response);
             } else {
                 Log::error('Parking sign AI error: ' . $response->body());
@@ -494,8 +493,10 @@ class ParkingSignExplainerController extends Controller
                 return $text;
             }
 
-            foreach ($response->json('output', []) as $item) {
-                foreach ($item['content'] ?? [] as $content) {
+            $output = $response->json('output', []);
+            foreach (is_array($output) ? $output : [] as $item) {
+                $contents = is_array($item['content'] ?? null) ? $item['content'] : [];
+                foreach ($contents as $content) {
                     if (($content['type'] ?? null) === 'output_text' &&
                         is_string($content['text'] ?? null)) {
                         return $content['text'];
