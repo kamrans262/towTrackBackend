@@ -1,0 +1,79 @@
+@extends('layouts.admin')
+
+@section('content')
+    <div class="card">
+        <div class="card-header">
+            <h3 class="mb-1">Dispute a Tow Content</h3>
+            <p class="mb-0 text-muted">Manage mobile quiz questions, result wording, and location-specific guidance.</p>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ route('admin.dispute-tow.update') }}">
+                @csrf
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Questions</label>
+                    <textarea name="questions_text" rows="8" class="form-control" required>{{ old('questions_text', implode("\n", $content['questions'] ?? [])) }}</textarea>
+                    <small class="text-muted">One question per line. Scoring rule question indexes start at 0.</small>
+                    @error('questions_text') <div class="text-danger">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Supported states and districts</label>
+                    <textarea name="states_text" rows="5" class="form-control" required>{{ old('states_text', implode("\n", $content['states'] ?? [])) }}</textarea>
+                    <small class="text-muted">One location per line.</small>
+                    @error('states_text') <div class="text-danger">{{ $message }}</div> @enderror
+                </div>
+
+                <h5>Result content</h5>
+                @foreach (['may_have_grounds' => 'May have grounds', 'unclear' => 'Unclear', 'unlikely' => 'Unlikely'] as $key => $title)
+                    <div class="border rounded p-3 mb-3">
+                        <h6>{{ $title }}</h6>
+                        <div class="mb-2">
+                            <label class="form-label">Result label</label>
+                            <input name="outcomes[{{ $key }}][label]" class="form-control" maxlength="100"
+                                value="{{ old("outcomes.$key.label", $content['outcomes'][$key]['label'] ?? $title) }}" required>
+                            @error("outcomes.$key.label") <div class="text-danger">{{ $message }}</div> @enderror
+                        </div>
+                        <div>
+                            <label class="form-label">Result explanation</label>
+                            <textarea name="outcomes[{{ $key }}][description]" rows="3" class="form-control" required>{{ old("outcomes.$key.description", $content['outcomes'][$key]['description'] ?? '') }}</textarea>
+                            @error("outcomes.$key.description") <div class="text-danger">{{ $message }}</div> @enderror
+                        </div>
+                    </div>
+                @endforeach
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">General next steps</label>
+                    <textarea name="general_next_steps_text" rows="5" class="form-control">{{ old('general_next_steps_text', implode("\n", $content['general_next_steps'] ?? [])) }}</textarea>
+                    <small class="text-muted">One step per line; shown when no location-specific steps are configured.</small>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">State and tow-type instructions (JSON)</label>
+                    <textarea name="state_instructions_json" rows="10" class="form-control font-monospace" required>{{ old('state_instructions_json', json_encode($content['state_instructions'] ?? (object) [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) }}</textarea>
+                    <small class="text-muted">Object format: location → tow type ("City" or "Private company") → list of steps. Example: {"Texas":{"City":["Request the written tow reason."]}}</small>
+                    @error('state_instructions_json') <div class="text-danger">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Scoring rules (JSON)</label>
+                    <textarea name="scoring_rules_json" rows="12" class="form-control font-monospace" required>{{ old('scoring_rules_json', json_encode($content['scoring_rules'] ?? (object) [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) }}</textarea>
+                    <small class="text-muted">
+                        Rules are checked in order; the first matching rule sets the result. Each condition maps a question index to "Yes", "No", or "Not sure".
+                        Example: {"Texas":{"City":[{"answers":{"0":"No","2":"Yes"},"outcome":"may_have_grounds"}]}}
+                        Allowed outcomes: may_have_grounds, unclear, unlikely. No matching rule displays Unclear.
+                    </small>
+                    @error('scoring_rules_json') <div class="text-danger">{{ $message }}</div> @enderror
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Disclaimer</label>
+                    <textarea name="disclaimer" rows="3" class="form-control" required>{{ old('disclaimer', $content['disclaimer'] ?? '') }}</textarea>
+                    @error('disclaimer') <div class="text-danger">{{ $message }}</div> @enderror
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save Dispute a Tow Content</button>
+            </form>
+        </div>
+    </div>
+@endsection
