@@ -198,7 +198,7 @@ class ParkingSignExplainerController extends Controller
             ], 900, 0.1);
 
             if (!$response->successful()) {
-                Log::error('Groq parking check failed: ' . $response->body());
+                Log::error('Parking sign AI check failed: ' . $response->body());
                 return response()->json([
                     'status' => false,
                     'message' => 'Could not check these signs right now. Please try again.',
@@ -410,7 +410,7 @@ class ParkingSignExplainerController extends Controller
             return $apiKey ? [
                 'api_key' => $apiKey,
                 'url' => 'https://api.openai.com/v1/chat/completions',
-                'model' => config('services.parking_signs.model', 'gpt-4o-mini'),
+                'model' => config('services.parking_signs.model') ?: 'gpt-4o-mini',
             ] : null;
         }
 
@@ -420,7 +420,7 @@ class ParkingSignExplainerController extends Controller
             return $apiKey ? [
                 'api_key' => $apiKey,
                 'url' => 'https://api.groq.com/openai/v1/chat/completions',
-                'model' => config('services.parking_signs.model', 'qwen/qwen3.8-27b'),
+                'model' => config('services.parking_signs.model') ?: 'qwen/qwen3.8-27b',
             ] : null;
         }
 
