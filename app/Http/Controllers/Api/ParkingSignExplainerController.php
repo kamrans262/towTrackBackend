@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\SignExplanation;
+use App\Models\ParkingSignFeedback;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class ParkingSignExplainerController extends Controller
 {
@@ -120,9 +122,9 @@ class ParkingSignExplainerController extends Controller
         }
         RateLimiter::hit($limitKey, now()->diffInSeconds(now()->endOfDay()));
 
-        $apiKey = config('services.groq.api_key');
-        if (!$apiKey) {
-            Log::error('Groq API key not configured');
+        $aiConfig = $this->parkingAiConfig();
+        if (!$aiConfig) {
+            Log::error('Parking sign AI provider or API key is not configured');
             return response()->json([
                 'status' => false,
                 'message' => 'Parking check is temporarily unavailable.',
@@ -182,23 +184,18 @@ class ParkingSignExplainerController extends Controller
             ];
         }
 
+        $requestId = (string) Str::uuid();
+
         try {
-            $response = Http::withToken($apiKey)
-                ->timeout(60)
-                ->post('https://api.groq.com/openai/v1/chat/completions', [
-                    'model' => 'qwen/qwen3.8-27b',
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'You cautiously interpret parking signs. A wrong permission could cause a tow. '
-                                . 'Use only evidence visible in the photos and supplied time/location context. '
-                                . 'Never guess missing or blurry text. Return JSON only.',
-                        ],
-                        ['role' => 'user', 'content' => $content],
-                    ],
-                    'max_tokens' => 900,
-                    'temperature' => 0.1,
-                ]);
+            $response = $this->requestParkingAi([
+                [
+                    'role' => 'system',
+                    'content' => 'You cautiously interpret parking signs. A wrong permission could cause a tow. '
+                        . 'Use only evidence visible in the photos and supplied time/location context. '
+                        . 'Never guess missing or blurry text. Return JSON only.',
+                ],
+                ['role' => 'user', 'content' => $content],
+            ], 900, 0.1);
 
             if (!$response->successful()) {
                 Log::error('Groq parking check failed: ' . $response->body());
@@ -215,6 +212,7 @@ class ParkingSignExplainerController extends Controller
             if (!is_array($result)) {
                 return response()->json([
                     'status' => true,
+                    'request_id' => $requestId,
                     'data' => [
                         'verdict' => 'unclear',
                         'right_now' => 'I could not read and confirm all applicable rules. Please check every nearby sign or retake the photos.',
@@ -239,6 +237,7 @@ class ParkingSignExplainerController extends Controller
 
             return response()->json([
                 'status' => true,
+                'request_id' => $requestId,
                 'data' => [
                     'verdict' => $verdict,
                     'right_now' => is_string($result['right_now'] ?? null)
@@ -260,6 +259,35 @@ class ParkingSignExplainerController extends Controller
                 'message' => 'Could not check these signs right now. Please try again.',
             ], 502);
         }
+    }
+
+    /**
+     * Store or update a user's thumbs-up/down feedback for one parking check.
+     * POST /api/parking-signs/feedback
+     */
+    public function feedback(Request $request)
+    {
+        $data = $request->validate([
+            'request_id' => 'required|uuid',
+            'feedback' => 'required|integer|in:-1,1',
+            'verdict' => 'nullable|string|in:likely_ok,likely_restricted,unclear',
+        ]);
+
+        ParkingSignFeedback::updateOrCreate(
+            [
+                'user_id' => auth()->id(),
+                'request_id' => $data['request_id'],
+            ],
+            [
+                'feedback' => $data['feedback'],
+                'verdict' => $data['verdict'] ?? null,
+            ],
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Feedback saved.',
+        ]);
     }
 
     /**
@@ -321,7 +349,7 @@ class ParkingSignExplainerController extends Controller
         $apiKey = config('services.groq.api_key');
 
         if (!$apiKey) {
-            Log::error('Groq API key not configured');
+            Log::error('Parking sign AI provider is not configured');
             return null;
         }
 
@@ -335,7 +363,6 @@ class ParkingSignExplainerController extends Controller
             $userText = $question ?? 'Please explain what this parking sign means in plain English.';
 
             if ($imageBase64) {
-                $model = 'qwen/qwen3.8-27b';
                 $userContent = [
                     [
                         'type' => 'text',
@@ -349,22 +376,13 @@ class ParkingSignExplainerController extends Controller
                     ],
                 ];
             } else {
-                $model       = 'qwen/qwen3.8-27b';
                 $userContent = $userText;
             }
 
-            $response = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $apiKey,
-                'Content-Type'  => 'application/json',
-            ])->timeout(30)->post('https://api.groq.com/openai/v1/chat/completions', [
-                'model'       => $model,
-                'messages'    => [
-                    ['role' => 'system', 'content' => $systemPrompt],
-                    ['role' => 'user',   'content' => $userContent],
-                ],
-                'max_tokens'  => 500,
-                'temperature' => 0.7,
-            ]);
+            $response = $this->requestParkingAi([
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => $userContent],
+            ], 500, 0.7);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -379,6 +397,53 @@ class ParkingSignExplainerController extends Controller
             Log::error('Groq API exception: ' . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Resolve either Groq or OpenAI from server-side configuration.
+     */
+    private function parkingAiConfig(): ?array
+    {
+        $provider = strtolower((string) config('services.parking_signs.provider', 'groq'));
+
+        if ($provider === 'openai') {
+            $apiKey = config('services.openai.api_key');
+
+            return $apiKey ? [
+                'api_key' => $apiKey,
+                'url' => 'https://api.openai.com/v1/chat/completions',
+                'model' => config('services.parking_signs.model', 'gpt-4o-mini'),
+            ] : null;
+        }
+
+        if ($provider === 'groq') {
+            $apiKey = config('services.groq.api_key');
+
+            return $apiKey ? [
+                'api_key' => $apiKey,
+                'url' => 'https://api.groq.com/openai/v1/chat/completions',
+                'model' => config('services.parking_signs.model', 'qwen/qwen3.8-27b'),
+            ] : null;
+        }
+
+        return null;
+    }
+
+    private function requestParkingAi(array $messages, int $maxTokens, float $temperature)
+    {
+        $ai = $this->parkingAiConfig();
+        if (!$ai) {
+            return null;
+        }
+
+        return Http::withToken($ai['api_key'])
+            ->timeout(60)
+            ->post($ai['url'], [
+                'model' => $ai['model'],
+                'messages' => $messages,
+                'max_tokens' => $maxTokens,
+                'temperature' => $temperature,
+            ]);
     }
 
     /**
