@@ -346,10 +346,8 @@ class ParkingSignExplainerController extends Controller
 
     private function getAIExplanation($question = null, $imageBase64 = null, $mimeType = 'image/jpeg')
     {
-        $apiKey = config('services.groq.api_key');
-
-        if (!$apiKey) {
-            Log::error('Parking sign AI provider is not configured');
+        if (!$this->parkingAiConfig()) {
+            Log::error('Parking sign AI provider or API key is not configured');
             return null;
         }
 
