@@ -60,6 +60,12 @@
             </a>
         </li>
         <li>
+            <a href="{{ route('admin.dispute-tow.index') }}">
+                <div class="parent-icon"><i class='bx bx-list-check'></i></div>
+                <div class="menu-title">Dispute a Tow</div>
+            </a>
+        </li>
+        <li>
             <a href="{{ route('admin.newsletter.index') }}">
                 <div class="parent-icon"><i class='bx bx-envelope'></i></div>
                 <div class="menu-title">Newsletter Subscriptions</div>
