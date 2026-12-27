@@ -205,7 +205,7 @@ class ParkingSignExplainerController extends Controller
                 ], 502);
             }
 
-            $raw = trim((string) $response->json('choices.0.message.content', ''));
+            $raw = trim((string) ($this->parkingAiResponseText($response) ?? ''));
             $raw = preg_replace('/^\x60{3}(?:json)?\s*|\s*\x60{3}$/i', '', $raw);
             $result = json_decode($raw, true);
 
@@ -384,15 +384,15 @@ class ParkingSignExplainerController extends Controller
 
             if ($response->successful()) {
                 $data = $response->json();
-                return $data['choices'][0]['message']['content'] ?? null;
+                return $this->parkingAiResponseText($response);
             } else {
-                Log::error('Groq API error: ' . $response->body());
+                Log::error('Parking sign AI error: ' . $response->body());
                 return null;
                 // return $response->body();
             }
 
         } catch (\Exception $e) {
-            Log::error('Groq API exception: ' . $e->getMessage());
+            Log::error('Parking sign AI exception: ' . $e->getMessage());
             return null;
         }
     }
@@ -409,8 +409,9 @@ class ParkingSignExplainerController extends Controller
 
             return $apiKey ? [
                 'api_key' => $apiKey,
-                'url' => 'https://api.openai.com/v1/chat/completions',
-                'model' => config('services.parking_signs.model') ?: 'gpt-4o-mini',
+                'url' => 'https://api.openai.com/v1/responses',
+                'api_type' => 'responses',
+                'model' => config('services.parking_signs.model') ?: 'gpt-6.1-terra',
             ] : null;
         }
 
@@ -434,6 +435,47 @@ class ParkingSignExplainerController extends Controller
             return null;
         }
 
+        if (($ai['api_type'] ?? null) === 'responses') {
+            $input = [];
+            foreach ($messages as $message) {
+                $content = $message['content'] ?? '';
+                $items = [];
+                if (is_array($content)) {
+                    foreach ($content as $item) {
+                        if (($item['type'] ?? null) === 'text') {
+                            $items[] = [
+                                'type' => 'input_text',
+                                'text' => (string) ($item['text'] ?? ''),
+                            ];
+                        } elseif (($item['type'] ?? null) === 'image_url') {
+                            $url = $item['image_url']['url'] ?? null;
+                            if (is_string($url)) {
+                                $items[] = [
+                                    'type' => 'input_image',
+                                    'image_url' => $url,
+                                ];
+                            }
+                        }
+                    }
+                } elseif (is_string($content)) {
+                    $items[] = ['type' => 'input_text', 'text' => $content];
+                }
+
+                $input[] = [
+                    'role' => $message['role'],
+                    'content' => $items,
+                ];
+            }
+
+            return Http::withToken($ai['api_key'])
+                ->timeout(60)
+                ->post($ai['url'], [
+                    'model' => $ai['model'],
+                    'input' => $input,
+                    'max_output_tokens' => $maxTokens,
+                ]);
+        }
+
         return Http::withToken($ai['api_key'])
             ->timeout(60)
             ->post($ai['url'], [
@@ -442,6 +484,30 @@ class ParkingSignExplainerController extends Controller
                 'max_tokens' => $maxTokens,
                 'temperature' => $temperature,
             ]);
+    }
+
+    private function parkingAiResponseText($response): ?string
+    {
+        if (strtolower((string) config('services.parking_signs.provider', 'groq')) === 'openai') {
+            $text = $response->json('output_text');
+            if (is_string($text) && $text !== '') {
+                return $text;
+            }
+
+            foreach ($response->json('output', []) as $item) {
+                foreach ($item['content'] ?? [] as $content) {
+                    if (($content['type'] ?? null) === 'output_text' &&
+                        is_string($content['text'] ?? null)) {
+                        return $content['text'];
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        $text = $response->json('choices.0.message.content');
+        return is_string($text) ? $text : null;
     }
 
     /**
