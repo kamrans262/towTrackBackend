@@ -124,6 +124,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('parking-signs')->group(function () {
         Route::post('/explain', [ParkingSignExplainerController::class, 'explain']);
         Route::post('/check', [ParkingSignExplainerController::class, 'check']);
+        Route::post('/feedback', [ParkingSignExplainerController::class, 'feedback']);
         Route::get('/history', [ParkingSignExplainerController::class, 'history']);
         Route::delete('/history/{id}', [ParkingSignExplainerController::class, 'deleteHistory']);
     });
