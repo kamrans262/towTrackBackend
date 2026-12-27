@@ -21,6 +21,15 @@ return [
         'parking_daily_limit' => (int) env('PARKING_SIGN_DAILY_LIMIT', 10),
     ],
 
+    'openai' => [
+        'api_key' => env('OPENAI_API_KEY'),
+    ],
+
+    'parking_signs' => [
+        'provider' => env('PARKING_SIGN_AI_PROVIDER', 'groq'),
+        'model' => env('PARKING_SIGN_AI_MODEL'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
