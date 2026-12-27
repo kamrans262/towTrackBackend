@@ -47,6 +47,10 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.'], function () {
 
         Route::resource('lookups', LookupController::class);
 
+        // Dispute a Tow content and scoring configuration
+        Route::get('dispute-tow', [DisputeTowContentController::class, 'index'])->name('dispute-tow.index');
+        Route::post('dispute-tow', [DisputeTowContentController::class, 'update'])->name('dispute-tow.update');
+
         Route::get('newsletters', [NewsLetterController::class,'index'])->name('newsletter.index');
         Route::delete('newsletters/{id}', [NewsLetterController::class,'destroy'])->name('newsletter.destroy');
 
