@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\LookupController;
 use App\Http\Controllers\Admin\NewsLetterController;
+use App\Http\Controllers\Admin\DisputeTowContentController;
 
 Route::group(['prefix' => 'admin', 'as' => 'admin.'], function () {
 
