@@ -27,6 +27,7 @@ Route::get('vehicles/list', [VehicleController::class, 'allList']);
 Route::post('/location', [DashboardController::class, 'store']);
 
 Route::get('/lookups', [LookupController::class, 'index']);
+Route::get('/dispute-tow/config', [DisputeTowContentController::class, 'show']);
 
 Route::get('/phase2/demo-data', function () {
     if (!config('services.phase2_demo_data_enabled')) {
