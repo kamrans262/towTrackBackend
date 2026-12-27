@@ -31,20 +31,9 @@ class DisputeTowContentController extends Controller
             'outcomes.unclear.description' => 'required|string|max:2000',
             'outcomes.unlikely.label' => 'required|string|max:100',
             'outcomes.unlikely.description' => 'required|string|max:2000',
-            'state_instructions_json' => 'required|string|max:50000',
-            'scoring_rules_json' => 'required|string|max:50000',
+            'state_instructions_text' => 'nullable|string|max:50000',
+            'scoring_rules_text' => 'nullable|string|max:50000',
         ]);
-
-        $stateInstructions = $this->decodeJsonObject(
-            $data['state_instructions_json'],
-            'state_instructions_json'
-        );
-        $scoringRules = $this->decodeJsonObject(
-            $data['scoring_rules_json'],
-            'scoring_rules_json'
-        );
-        $this->validateStateInstructions($stateInstructions);
-        $this->validateScoringRules($scoringRules);
 
         $questions = $this->lines($data['questions_text']);
         $states = $this->lines($data['states_text']);
@@ -54,6 +43,16 @@ class DisputeTowContentController extends Controller
         if (!$states) {
             throw ValidationException::withMessages(['states_text' => 'Add at least one supported location.']);
         }
+
+        $stateInstructions = $this->parseStateInstructions(
+            $data['state_instructions_text'] ?? '',
+            $states
+        );
+        $scoringRules = $this->parseScoringRules(
+            $data['scoring_rules_text'] ?? '',
+            $states,
+            count($questions)
+        );
 
         $content = [
             'questions' => $questions,
@@ -86,71 +85,67 @@ class DisputeTowContentController extends Controller
         ));
     }
 
-    private function decodeJsonObject(string $value, string $field): array
+    private function parseStateInstructions(string $text, array $states): array
     {
-        $decoded = json_decode($value, true);
-        if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
-            throw ValidationException::withMessages([$field => 'Enter a valid JSON object.']);
-        }
-        return $decoded;
-    }
-
-    private function validateStateInstructions(array $content): void
-    {
-        foreach ($content as $state => $towTypes) {
-            if (!is_string($state) || !is_array($towTypes)) {
+        $result = [];
+        foreach ($this->lines($text) as $line) {
+            $parts = array_map('trim', explode('|', $line, 3));
+            if (count($parts) !== 3 ||
+                !in_array($parts[0], $states, true) ||
+                !in_array($parts[1], ['City', 'Private company'], true) ||
+                $parts[2] === '') {
                 throw ValidationException::withMessages([
-                    'state_instructions_json' => 'Use state names as keys, then City and Private company keys with arrays of steps.',
+                    'state_instructions_text' => 'Each line must be: State | City or Private company | instruction.',
                 ]);
             }
-            foreach ($towTypes as $towType => $steps) {
-                if (!in_array($towType, ['City', 'Private company'], true) ||
-                    !is_array($steps) ||
-                    count(array_filter($steps, 'is_string')) !== count($steps)) {
-                    throw ValidationException::withMessages([
-                        'state_instructions_json' => 'Each tow type must contain a list of text steps.',
-                    ]);
-                }
-            }
+            $result[$parts[0]][$parts[1]][] = $parts[2];
         }
+        return $result;
     }
 
-    private function validateScoringRules(array $content): void
+    private function parseScoringRules(string $text, array $states, int $questionCount): array
     {
-        $outcomes = ['may_have_grounds', 'unclear', 'unlikely'];
-        $answers = ['Yes', 'No', 'Not sure'];
+        $result = [];
+        $allowedAnswers = ['Yes', 'No', 'Not sure'];
+        $allowedOutcomes = ['may_have_grounds', 'unclear', 'unlikely'];
 
-        foreach ($content as $state => $towTypes) {
-            if (!is_string($state) || !is_array($towTypes)) {
+        foreach ($this->lines($text) as $line) {
+            $parts = array_map('trim', explode('|', $line, 4));
+            if (count($parts) !== 4 ||
+                !in_array($parts[0], $states, true) ||
+                !in_array($parts[1], ['City', 'Private company'], true) ||
+                !in_array($parts[3], $allowedOutcomes, true)) {
                 throw ValidationException::withMessages([
-                    'scoring_rules_json' => 'Use state names as keys, then City and Private company keys with rule arrays.',
+                    'scoring_rules_text' => 'Each line must be: State | City or Private company | questionIndex=answer;... | outcome.',
                 ]);
             }
-            foreach ($towTypes as $towType => $rules) {
-                if (!in_array($towType, ['City', 'Private company'], true) || !is_array($rules)) {
+
+            $conditions = [];
+            foreach (explode(';', $parts[2]) as $condition) {
+                $pair = array_map('trim', explode('=', $condition, 2));
+                if (count($pair) !== 2 ||
+                    !ctype_digit($pair[0]) ||
+                    (int) $pair[0] >= $questionCount ||
+                    !in_array($pair[1], $allowedAnswers, true)) {
                     throw ValidationException::withMessages([
-                        'scoring_rules_json' => 'Each tow type must contain a list of rules.',
+                        'scoring_rules_text' => 'Use valid question indexes and answers: Yes, No, or Not sure.',
                     ]);
                 }
-                foreach ($rules as $rule) {
-                    if (!is_array($rule) ||
-                        !in_array($rule['outcome'] ?? null, $outcomes, true) ||
-                        !is_array($rule['answers'] ?? null) ||
-                        empty($rule['answers'])) {
-                        throw ValidationException::withMessages([
-                            'scoring_rules_json' => 'Each rule needs an answers object and an allowed outcome.',
-                        ]);
-                    }
-                    foreach ($rule['answers'] as $questionIndex => $answer) {
-                        if (!ctype_digit((string) $questionIndex) ||
-                            !in_array($answer, $answers, true)) {
-                            throw ValidationException::withMessages([
-                                'scoring_rules_json' => 'Answer conditions must use question indexes and Yes, No, or Not sure.',
-                            ]);
-                        }
-                    }
-                }
+                $conditions[$pair[0]] = $pair[1];
             }
+
+            if (!$conditions) {
+                throw ValidationException::withMessages([
+                    'scoring_rules_text' => 'Every scoring rule needs at least one answer condition.',
+                ]);
+            }
+
+            $result[$parts[0]][$parts[1]][] = [
+                'answers' => $conditions,
+                'outcome' => $parts[3],
+            ];
         }
+
+        return $result;
     }
 }
