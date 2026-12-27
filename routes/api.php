@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\PayoutController;
 use App\Http\Controllers\Api\TowingPatternController;
 use App\Http\Controllers\Api\ParkingSpotController;
 use App\Http\Controllers\Api\ParkingSignExplainerController;
+use App\Http\Controllers\Api\DisputeTowContentController;
 
 // Public routes
 Route::post('/login', [AuthController::class, 'login']);
