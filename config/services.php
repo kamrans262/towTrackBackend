@@ -28,6 +28,7 @@ return [
     'parking_signs' => [
         'provider' => env('PARKING_SIGN_AI_PROVIDER', 'groq'),
         'model' => env('PARKING_SIGN_AI_MODEL'),
+        'daily_limit' => (int) env('PARKING_SIGN_DAILY_LIMIT', 10),
     ],
 
     'postmark' => [
