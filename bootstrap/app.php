@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'IsAdmin' => IsAdminMiddleware::class,
+            'ApiAdmin' => \App\Http\Middleware\ApiAdminMiddleware::class,
             'IsUser' => IsUserMiddleware::class,
             
         ]);
