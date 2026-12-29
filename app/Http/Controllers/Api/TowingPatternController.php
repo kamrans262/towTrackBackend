@@ -49,6 +49,11 @@ class TowingPatternController extends Controller
                     'zip_code' => $pattern->zip_code,
                     'intensity' => $pattern->intensity,
                     'boundary' => $pattern->zip_boundary,
+                    'report_count' => (int) $pattern->community_report_count + (int) $pattern->public_report_count,
+                    'community_report_count' => (int) $pattern->community_report_count,
+                    'public_report_count' => (int) $pattern->public_report_count,
+                    'peak_period' => $pattern->peak_period,
+                    'window_days' => (int) config('towing_patterns.window_days', 90),
                 ];
             }),
         ]);
@@ -78,6 +83,11 @@ class TowingPatternController extends Controller
                 'intensity' => $pattern->intensity,
                 'boundary' => $pattern->zip_boundary,
                 'last_updated' => $pattern->last_updated,
+                'report_count' => (int) $pattern->community_report_count + (int) $pattern->public_report_count,
+                'community_report_count' => (int) $pattern->community_report_count,
+                'public_report_count' => (int) $pattern->public_report_count,
+                'peak_period' => $pattern->peak_period,
+                'window_days' => (int) config('towing_patterns.window_days', 90),
             ],
         ]);
     }
