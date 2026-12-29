@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\LookupController;
 use App\Http\Controllers\Admin\NewsLetterController;
 use App\Http\Controllers\Admin\DisputeTowContentController;
+use App\Http\Controllers\Admin\TowingPatternController;
 
 Route::group(['prefix' => 'admin', 'as' => 'admin.'], function () {
 
@@ -46,6 +47,10 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.'], function () {
         Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
 
         Route::resource('lookups', LookupController::class);
+
+        // Towing pattern city zones
+        Route::get('towing-patterns', [TowingPatternController::class, 'index'])->name('towing-patterns.index');
+        Route::post('towing-patterns', [TowingPatternController::class, 'update'])->name('towing-patterns.update');
 
         // Dispute a Tow content and scoring configuration
         Route::get('dispute-tow', [DisputeTowContentController::class, 'index'])->name('dispute-tow.index');
