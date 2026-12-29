@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use App\Services\AlertVerificationService;
 use App\Traits\SendFirebaseNotificationTrait;
+use Illuminate\Support\Facades\Artisan;
 
 class AlertController extends Controller
 {
@@ -79,6 +80,14 @@ class AlertController extends Controller
             'image_path' => $path,
         ]);
 
+        if (in_array($report->alert_type, ['tow_truck_seen', 'car_being_towed'], true)) {
+            $this->refreshTowingPatternsAt(
+                (float) $report->latitude,
+                (float) $report->longitude,
+                (int) $report->id
+            );
+        }
+
         // These are best-effort side effects. A successful database insert must
         // still return success if rewards or FCM are temporarily unavailable.
         try {
@@ -137,6 +146,10 @@ class AlertController extends Controller
             }
 
 
+        $oldLatitude = $alert->latitude;
+        $oldLongitude = $alert->longitude;
+        $wasTowReport = in_array($alert->alert_type, ['tow_truck_seen', 'car_being_towed'], true);
+
         // File update
         if ($request->hasFile('image')) {
             $path = uploadFile($request->file('image'), 'reports/');
@@ -157,6 +170,15 @@ class AlertController extends Controller
 
         $alert->save();
 
+        $isTowReport = in_array($alert->alert_type, ['tow_truck_seen', 'car_being_towed'], true);
+        if ($wasTowReport && is_numeric($oldLatitude) && is_numeric($oldLongitude)) {
+            $this->refreshTowingPatternsAt((float) $oldLatitude, (float) $oldLongitude, (int) $alert->id);
+        }
+        if ($isTowReport && is_numeric($alert->latitude) && is_numeric($alert->longitude) &&
+            (!$wasTowReport || $oldLatitude != $alert->latitude || $oldLongitude != $alert->longitude)) {
+            $this->refreshTowingPatternsAt((float) $alert->latitude, (float) $alert->longitude, (int) $alert->id);
+        }
+
         return response()->json([
             'status'  => true,
             'message' => 'Alert updated successfully',
@@ -168,7 +190,15 @@ class AlertController extends Controller
     {
         $alert = Alert::findOrFail($id);
 
+        $latitude = $alert->latitude;
+        $longitude = $alert->longitude;
+        $wasTowReport = in_array($alert->alert_type, ['tow_truck_seen', 'car_being_towed'], true);
+
         $alert->delete();
+
+        if ($wasTowReport && is_numeric($latitude) && is_numeric($longitude)) {
+            $this->refreshTowingPatternsAt((float) $latitude, (float) $longitude, (int) $alert->id);
+        }
 
         return response()->json([
             'status'  => true,
@@ -276,6 +306,28 @@ class AlertController extends Controller
             'success' => true,
             'verified_alerts' => $alerts,
         ];
+    }
+
+    private function refreshTowingPatternsAt(float $latitude, float $longitude, int $alertId): void
+    {
+        try {
+            $exitCode = Artisan::call('towing-patterns:refresh', [
+                '--latitude' => $latitude,
+                '--longitude' => $longitude,
+            ]);
+
+            if ($exitCode !== 0) {
+                \\Log::warning('Towing pattern refresh returned a failure status', [
+                    'alert_id' => $alertId,
+                    'exit_code' => $exitCode,
+                ]);
+            }
+        } catch (\\Throwable $e) {
+            \\Log::warning('Towing pattern refresh failed after alert change', [
+                'alert_id' => $alertId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function notifyUser($user,$title,$body,$alert)
