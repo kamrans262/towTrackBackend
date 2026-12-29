@@ -39,6 +39,8 @@ class TowingPatternController extends Controller
             'patterns.*.zip_code' => 'required|string|max:10|distinct',
             'patterns.*.intensity' => 'required|in:high,medium,low',
             'patterns.*.boundary_text' => 'nullable|string|max:30000',
+            'removed_zip_codes' => 'nullable|array',
+            'removed_zip_codes.*' => 'required|string|max:10|distinct',
         ]);
 
         $zones = [];
@@ -81,6 +83,10 @@ class TowingPatternController extends Controller
         }
 
         DB::transaction(function () use ($data, $zones) {
+            TowingPattern::where('city', $data['city'])
+                ->whereIn('zip_code', $data['removed_zip_codes'] ?? [])
+                ->delete();
+
             foreach ($zones as $zone) {
                 TowingPattern::updateOrCreate(
                     ['city' => $data['city'], 'zip_code' => $zone['zip_code']],
