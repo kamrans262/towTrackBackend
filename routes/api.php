@@ -61,8 +61,11 @@ Route::prefix('towing-patterns')->group(function () {
     Route::get('/', [TowingPatternController::class, 'index']);
     Route::get('/stats', [TowingPatternController::class, 'stats']);
     Route::get('/{zipCode}', [TowingPatternController::class, 'show']);
-    Route::post('/bulk-update', [TowingPatternController::class, 'bulkUpdate']); // Admin only
 });
+
+// Updates are restricted to active administrators authenticated with Sanctum.
+Route::post('/towing-patterns/bulk-update', [TowingPatternController::class, 'bulkUpdate'])
+    ->middleware(['auth:sanctum', 'ApiAdmin']);
 
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
