@@ -59,7 +59,7 @@ class RefreshTowingPatterns extends Command
                 }
 
                 $communityCount++;
-                $period = $this->timePeriod(Carbon::parse($report->created_at));
+                $period = $this->timePeriod(Carbon::parse($report->created_at), $this->cityTimezone($zone->city));
                 $periods[$period] = ($periods[$period] ?? 0) + 1;
             }
 
@@ -134,8 +134,15 @@ class RefreshTowingPatterns extends Command
         return $inside;
     }
 
-    private function timePeriod(Carbon $createdAt): string
+    private function cityTimezone(string $city): string
     {
+        $key = mb_strtolower(trim($city));
+        return config('towing_patterns.city_timezones.' . $key, config('app.timezone', 'UTC'));
+    }
+
+    private function timePeriod(Carbon $createdAt, string $timezone): string
+    {
+        $createdAt = $createdAt->copy()->setTimezone($timezone);
         $day = $createdAt->isWeekend() ? 'weekend' : 'weekday';
         $hour = $createdAt->hour;
         $time = match (true) {
