@@ -317,13 +317,13 @@ class AlertController extends Controller
             ]);
 
             if ($exitCode !== 0) {
-                \\Log::warning('Towing pattern refresh returned a failure status', [
+                \Log::warning('Towing pattern refresh returned a failure status', [
                     'alert_id' => $alertId,
                     'exit_code' => $exitCode,
                 ]);
             }
-        } catch (\\Throwable $e) {
-            \\Log::warning('Towing pattern refresh failed after alert change', [
+        } catch (\Throwable $e) {
+            \Log::warning('Towing pattern refresh failed after alert change', [
                 'alert_id' => $alertId,
                 'error' => $e->getMessage(),
             ]);
