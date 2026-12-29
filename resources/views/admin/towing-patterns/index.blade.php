@@ -36,9 +36,10 @@
                     <input id="city" name="city" class="form-control" maxlength="100" required value="{{ old('city', $city) }}">
                 </div>
 
+                <div id="removed-zones"></div>
                 <div id="zone-rows">
                     @foreach (old('patterns', $zoneRows) as $index => $zone)
-                        <div class="border rounded p-3 mb-3 zone-row">
+                        <div class="border rounded p-3 mb-3 zone-row" data-existing-zip="{{ $zone['zip_code'] ?? '' }}">
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <h5 class="mb-0">Zone</h5>
                                 <button type="button" class="btn btn-sm btn-outline-danger remove-zone">Remove</button>
@@ -117,7 +118,16 @@
             rows.addEventListener('click', (event) => {
                 if (!event.target.classList.contains('remove-zone')) return;
                 if (rows.querySelectorAll('.zone-row').length > 1) {
-                    event.target.closest('.zone-row').remove();
+                    const row = event.target.closest('.zone-row');
+                    const existingZip = row.dataset.existingZip;
+                    if (existingZip) {
+                        const removed = document.createElement('input');
+                        removed.type = 'hidden';
+                        removed.name = 'removed_zip_codes[]';
+                        removed.value = existingZip;
+                        document.getElementById('removed-zones').appendChild(removed);
+                    }
+                    row.remove();
                 }
             });
         })();
