@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 class RefreshTowingPatterns extends Command
 {
-    protected $signature = 'towing-patterns:refresh {--city= : Refresh a single city}';
+    protected $signature = 'towing-patterns:refresh {--city= : Refresh a single city} {--latitude= : Refresh only the zone containing this latitude} {--longitude= : Refresh only the zone containing this longitude}';
 
     protected $description = 'Aggregate recent community tow reports into towing pattern zones';
 
@@ -20,6 +20,17 @@ class RefreshTowingPatterns extends Command
         $highMinimum = max($mediumMinimum + 1, (int) config('towing_patterns.high_min_reports', 20));
         $since = now()->subDays($windowDays);
         $city = $this->option('city');
+        $latitudeOption = $this->option('latitude');
+        $longitudeOption = $this->option('longitude');
+
+        if (($latitudeOption === null) !== ($longitudeOption === null) ||
+            ($latitudeOption !== null && (!is_numeric($latitudeOption) || !is_numeric($longitudeOption)))) {
+            $this->error('Latitude and longitude must both be valid numbers.');
+            return self::FAILURE;
+        }
+
+        $targetLatitude = $latitudeOption === null ? null : (float) $latitudeOption;
+        $targetLongitude = $longitudeOption === null ? null : (float) $longitudeOption;
 
         $zones = TowingPattern::query()
             ->whereNotNull('zip_boundary')
@@ -33,10 +44,17 @@ class RefreshTowingPatterns extends Command
             return self::SUCCESS;
         }
 
+        $refreshedZones = 0;
+
         foreach ($zones as $zone) {
             $polygon = $this->validPolygon($zone->zip_boundary);
             if (count($polygon) < 3) {
                 $this->warn("Skipped {$zone->city} {$zone->zip_code}: boundary is invalid.");
+                continue;
+            }
+
+            if ($targetLatitude !== null &&
+                !$this->containsPoint($polygon, $targetLatitude, $targetLongitude)) {
                 continue;
             }
 
@@ -78,9 +96,15 @@ class RefreshTowingPatterns extends Command
             $zone->intensity = $intensity;
             $zone->last_updated = now();
             $zone->save();
+            $refreshedZones++;
         }
 
-        $this->info("Refreshed {$zones->count()} towing pattern zones using reports from the last {$windowDays} days.");
+        if ($targetLatitude !== null && $refreshedZones === 0) {
+            $this->info('No towing pattern zone contains the supplied coordinates.');
+            return self::SUCCESS;
+        }
+
+        $this->info("Refreshed {$refreshedZones} towing pattern zones using reports from the last {$windowDays} days.");
         return self::SUCCESS;
     }
 
