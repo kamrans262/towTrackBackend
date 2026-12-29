@@ -11,12 +11,17 @@ class TowingPattern extends Model
         'zip_code',
         'intensity',
         'zip_boundary',
-        'last_updated'
+        'last_updated',
+        'community_report_count',
+        'public_report_count',
+        'peak_period'
     ];
 
     protected $casts = [
         'zip_boundary' => 'array',
-        'last_updated' => 'datetime'
+        'last_updated' => 'datetime',
+        'community_report_count' => 'integer',
+        'public_report_count' => 'integer'
     ];
 
     /**
