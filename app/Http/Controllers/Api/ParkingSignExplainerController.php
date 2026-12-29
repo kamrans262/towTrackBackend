@@ -41,20 +41,42 @@ class ParkingSignExplainerController extends Controller
             ], 422);
         }
 
-        $imagePath   = null;
+        // Process the photo in memory only. Re-encoding also strips EXIF location metadata.
+        $imagePath = null;
         $imageBase64 = null;
-        $imageMime   = null;
+        $imageMime = null;
 
         if ($request->hasFile('image')) {
-            $imagePath = uploadFile($request->file('image'), 'parking-signs/');
-
-            try {
-                $realPath    = $request->file('image')->getRealPath();
-                $imageBase64 = base64_encode(file_get_contents($realPath));
-                $imageMime   = $request->file('image')->getMimeType();
-            } catch (\Exception $e) {
-                Log::error('Image base64 conversion failed: ' . $e->getMessage());
+            $bytes = file_get_contents($request->file('image')->getRealPath());
+            if ($bytes === false || !function_exists('imagecreatefromstring')) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Secure photo processing is unavailable right now. Please try again later.',
+                ], 503);
             }
+
+            $decoded = @imagecreatefromstring($bytes);
+            if (!$decoded) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'The sign photo could not be processed. Please retake it and try again.',
+                ], 422);
+            }
+
+            ob_start();
+            imagejpeg($decoded, null, 88);
+            $safeBytes = ob_get_clean();
+            imagedestroy($decoded);
+
+            if (!$safeBytes) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'The sign photo could not be secured for processing.',
+                ], 503);
+            }
+
+            $imageBase64 = base64_encode($safeBytes);
+            $imageMime = 'image/jpeg';
         }
 
         $explanation = $this->getAIExplanation($validated['question'] ?? null, $imageBase64, $imageMime);
